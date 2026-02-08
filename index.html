@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Botanical Music Box</title>
+    <style>
+        :root {
+            --bg-color: #f3f7f1;
+            --accent-dark: #4a633c;
+            --accent-light: #a7c491;
+            --angle: 0rad;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            min-height: 100vh; margin: 0; overflow: hidden; touch-action: none;
+        }
+
+        #player-container {
+            width: 320px; background: white; border-radius: 40px;
+            padding-bottom: 30px; border: 4px solid var(--accent-dark);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            display: flex; flex-direction: column; align-items: center;
+            position: relative;
+        }
+
+        #photo-frame {
+            width: 280px; height: 200px; margin-top: 20px;
+            background: #f0f0f0; position: relative; overflow: hidden; 
+            border-radius: 15px; border: 2px solid #eee;
+        }
+
+        .img-layer { 
+            position: absolute; width: 100%; height: 100%; 
+            background-size: cover; background-position: center; 
+            opacity: 0; transition: opacity 1s ease-in-out; 
+        }
+        .img-layer.active { opacity: 1; }
+
+        #waveform { width: 80%; height: 6px; background: #eee; margin: 25px 0; border-radius: 10px; overflow: hidden; }
+        #fill { width: 0%; height: 100%; background: var(--accent-light); transition: width 0.1s; }
+
+        #crank-area { 
+            width: 140px; height: 140px; border: 2px dashed var(--accent-light); 
+            border-radius: 50%; position: relative; cursor: grab;
+        }
+        
+        #handle-wrapper {
+            position: absolute; width: 100%; height: 100%;
+            transform: rotate(var(--angle)); pointer-events: none;
+        }
+
+        .arm { width: 55px; height: 8px; background: var(--accent-light); position: absolute; top: 66px; left: 70px; transform-origin: left center; border-radius: 4px; }
+        .knob { width: 36px; height: 36px; background: white; border: 3px solid var(--accent-dark); border-radius: 50%; position: absolute; right: -18px; top: -14px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+
+        .overlay { position: fixed; inset: 0; background: rgba(233, 242, 230, 0.98); z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+        
+        #creator-panel { 
+            display: none; position: fixed; background: white; padding: 30px; 
+            border-radius: 20px; border: 3px solid var(--accent-dark); 
+            z-index: 200; width: 85%; max-width: 400px; box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        button { 
+            background: var(--accent-dark); color: white; border: none; 
+            padding: 12px 24px; border-radius: 25px; cursor: pointer; 
+            font-weight: bold; margin-top: 10px;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="welcome-screen" class="overlay">
+        <h1 style="color: var(--accent-dark)">Botanical Music Box</h1>
+        <p>This box is empty. Plant your own music and memories.</p>
+        <button onclick="showCreator()">Create My Music Box</button>
+    </div>
+
+    <div id="start-overlay" class="overlay hidden">
+        <h2 style="color: var(--accent-dark)">A gift is waiting...</h2>
+        <p>Wind the crank clockwise to play</p>
+        <button onclick="unlockAudio()">Open Box</button>
+    </div>
+
+    <div id="player-container">
+        <div style="width:100%; height:40px; background:var(--accent-light); display:flex; justify-content: space-between; align-items: center; border-radius: 35px 35px 0 0;">
+            <span style="margin-left: 20px; color: white; font-weight: bold; font-size: 0.8rem;">GARDEN PLAYER</span>
+            <div id="secret-trigger" style="padding: 10px 20px; cursor: pointer; color: white;">•••</div>
+        </div>
+        <div id="photo-frame">
+            <div id="img1" class="img-layer active"></div>
+            <div id="img2" class="img-layer"></div>
+        </div>
+        <div id="waveform"><div id="fill"></div></div>
+        <div id="crank-area">
+            <div id="handle-wrapper">
+                <div class="arm"><div class="knob"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="creator-panel">
+        <h3 style="margin:0 0 15px 0">Plant Your Music Box</h3>
+        <label>Audio File:</label><br><input type="file" id="aud" accept="audio/*"><br><br>
+        <label>Photos (Multiple):</label><br><input type="file" id="imgs" accept="image/*" multiple><br><br>
+        <button onclick="processUpload()" id="upBtn">Upload & Generate Link</button>
+        <div id="status"></div>
+        <button onclick="closeCreator()" style="background:#ccc; margin-top:15px;">Cancel</button>
+    </div>
+
+    <script>
+        const audio = new Audio();
+        let images = [];
+        let isDragging = false;
+        let lastAngle = 0;
+        let currentIdx = -1;
+
+        function showCreator() { document.getElementById('creator-panel').style.display = 'block'; }
+        function closeCreator() { document.getElementById('creator-panel').style.display = 'none'; }
+
+        function unlockAudio() { 
+            const overlay = document.getElementById('start-overlay');
+            if (audio.src) {
+                audio.play().then(() => {
+                    audio.pause();
+                    overlay.classList.add('hidden');
+                }).catch(() => overlay.classList.add('hidden'));
+            } else {
+                overlay.classList.add('hidden');
+            }
+        }
+
+        async function uploadFile(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+            const res = await fetch('https://store1.gofile.io/contents/uploadfile', { method: 'POST', body: formData });
+            const data = await res.json();
+            return data.data.directLink;
+        }
+
+        async function processUpload() {
+            const aFile = document.getElementById('aud').files[0];
+            const iFiles = document.getElementById('imgs').files;
+            const status = document.getElementById('status');
+            if(!aFile || iFiles.length === 0) return alert("Select files!");
+
+            status.innerText = "Uploading to garden...";
+            try {
+                const aUrl = await uploadFile(aFile);
+                const iUrls = [];
+                for(let f of iFiles) iUrls.push(await uploadFile(f));
+                
+                const hash = btoa(encodeURIComponent(JSON.stringify({ a: aUrl, i: iUrls })));
+                const link = window.location.origin + window.location.pathname + "#box=" + hash;
+                status.innerHTML = `<input value="${link}" id="shareLink" readonly style="width:100%"><button onclick="copyLink()">Copy Link</button>`;
+            } catch(e) { status.innerText = "Upload failed. Try again."; }
+        }
+
+        function copyLink() {
+            document.getElementById('shareLink').select();
+            document.execCommand('copy');
+            alert("Copied!");
+        }
+
+        const crank = document.getElementById('crank-area');
+        const getAngle = (x, y) => {
+            const rect = crank.getBoundingClientRect();
+            return Math.atan2(y - (rect.top + rect.height/2), x - (rect.left + rect.width/2));
+        };
+
+        const move = (e) => {
+            if(!isDragging || !audio.src) return;
+            const x = e.clientX || (e.touches ? e.touches[0].clientX : 0);
+            const y = e.clientY || (e.touches ? e.touches[0].clientY : 0);
+            const currentAngle = getAngle(x, y);
+            let delta = currentAngle - lastAngle;
+
+            if (delta > Math.PI) delta -= Math.PI * 2;
+            if (delta < -Math.PI) delta += Math.PI * 2;
+
+            const currentRot = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--angle')) || 0;
+            document.documentElement.style.setProperty('--angle', (currentRot + delta) + 'rad');
+
+            if(delta > 0.005) {
+                if(audio.paused) audio.play();
+                audio.playbackRate = Math.min(2.5, Math.max(0.5, delta * 80));
+                const progress = audio.currentTime / audio.duration;
+                document.getElementById('fill').style.width = (progress * 100) + "%";
+
+                const idx = Math.min(Math.floor(progress * images.length), images.length - 1);
+                if(idx !== currentIdx && idx >= 0) {
+                    currentIdx = idx;
+                    const l1 = document.getElementById('img1'), l2 = document.getElementById('img2');
+                    const active = l1.classList.contains('active') ? l1 : l2;
+                    const inactive = l1.classList.contains('active') ? l2 : l1;
+                    inactive.style.backgroundImage = `url(${images[idx]})`;
+                    inactive.classList.add('active'); active.classList.remove('active');
+                }
+                clearTimeout(window.stopT);
+                window.stopT = setTimeout(() => audio.pause(), 150);
+            }
+            lastAngle = currentAngle;
+        };
+
+        crank.addEventListener('mousedown', (e) => { isDragging = true; lastAngle = getAngle(e.clientX, e.clientY); });
+        crank.addEventListener('touchstart', (e) => { isDragging = true; lastAngle = getAngle(e.touches[0].clientX, e.touches[0].clientY); e.preventDefault(); });
+        window.addEventListener('mousemove', move);
+        window.addEventListener('touchmove', move, {passive:false});
+        window.addEventListener('mouseup', () => isDragging = false);
+        window.addEventListener('touchend', () => isDragging = false);
+
+        window.onload = () => {
+            const h = window.location.hash;
+            if(h.includes("#box=")) {
+                try {
+                    const data = JSON.parse(decodeURIComponent(atob(h.split("#box=")[1])));
+                    audio.src = data.a; images = data.i;
+                    document.getElementById('img1').style.backgroundImage = `url(${images[0]})`;
+                    document.getElementById('welcome-screen').classList.add('hidden');
+                    document.getElementById('start-overlay').classList.remove('hidden');
+                } catch(e) { console.error("Load failed", e); }
+            }
+        };
+    </script>
+</body>
+</html>
+
